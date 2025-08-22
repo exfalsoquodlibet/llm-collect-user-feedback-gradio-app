@@ -24,7 +24,7 @@ TEMPERATURE = 0.7
 
 # App Configuration
 APP_TITLE = "LLM Q&A with Feedback System"
-SERVER_HOST = "0.0.0.0"
+SERVER_HOST = "127.0.0.1"
 SERVER_PORT = 7861
 SHARE_PUBLIC = False
 
