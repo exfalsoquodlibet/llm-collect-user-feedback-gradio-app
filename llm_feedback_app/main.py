@@ -67,7 +67,7 @@ class LLMFeedbackApp:
             return answer, response_time, updated_history
 
         except Exception as e:
-            return f"Error: {str(e)}", 0
+            return f"Error: {str(e)}", 0, conversation_history
     
     def save_feedback(self, feedback_data):
         """Save feedback to JSONL file."""
