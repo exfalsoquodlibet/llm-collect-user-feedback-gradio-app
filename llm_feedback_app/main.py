@@ -1,5 +1,6 @@
 """Main Gradio application for LLM feedback system."""
 
+from email.mime import message
 import gradio as gr
 import openai
 import time
@@ -11,6 +12,7 @@ from pathlib import Path
 from .config import (
     OPENAI_API_KEY, MODEL_NAME, MAX_TOKENS, TEMPERATURE,
     SECONDS_SLEEP,
+    MAX_HISTORY_LENGTH,
     USERNAME, PASSWORD,
     APP_TITLE, SERVER_HOST, SERVER_PORT, SHARE_PUBLIC, FEEDBACK_FILE
 )
@@ -24,7 +26,7 @@ class LLMFeedbackApp:
         
         self.client = openai.OpenAI(api_key=OPENAI_API_KEY)
         
-    def get_llm_response(self, question, latency_penalty=SECONDS_SLEEP):
+    def get_llm_response(self, question, conversation_history=None, latency_penalty=SECONDS_SLEEP):
         """Get response from GPT-4o-mini and measure response time."""
         if not question.strip():
             return "Please enter a question.", 0
@@ -32,12 +34,22 @@ class LLMFeedbackApp:
         start_time = time.time()
         
         try:
+            messages = [
+                {"role": "system", "content": "You are a helpful assistant. Provide clear, concise, and helpful answers. Reply in British English."}
+            ]
+            # add conversation history if available
+            if conversation_history:
+                recent_history = conversation_history[-MAX_HISTORY_LENGTH*2:] if len(conversation_history) > MAX_HISTORY_LENGTH*2 else conversation_history
+                messages.extend(recent_history)
+            
+            # add current question
+            messages.append({"role": "user", "content": question})
+
+            print("Messages sent to LLM:", messages)
+
             response = self.client.chat.completions.create(
                 model=MODEL_NAME,
-                messages=[
-                    {"role": "system", "content": "You are a helpful assistant. Provide clear, concise, and helpful answers. Reply in British English."},
-                    {"role": "user", "content": question}
-                ],
+                messages=messages,
                 max_tokens=MAX_TOKENS,
                 temperature=TEMPERATURE
             )
@@ -48,8 +60,13 @@ class LLMFeedbackApp:
             response_time = end_time - start_time
             
             answer = response.choices[0].message.content
-            return answer, response_time
-            
+
+            # update conversation history
+            updated_history = (conversation_history or []).copy()
+            updated_history.extend([{"role": "user", "content": question}, {"role": "assistant", "content": answer}])
+
+            return answer, response_time, updated_history
+
         except Exception as e:
             return f"Error: {str(e)}", 0
     
@@ -95,7 +112,10 @@ class LLMFeedbackApp:
         """Create and return the Gradio interface."""
        
         with gr.Blocks(title=APP_TITLE, theme=gr.themes.Soft()) as app:
+
             session_id_state = gr.State(value=str(uuid.uuid4()))
+            conversation_history_state = gr.State(value=[])  # store conversation history per session
+
             gr.Markdown(f"# {APP_TITLE}")
             gr.Markdown("Ask a question, get an AI response, and provide feedback.")
             
@@ -131,7 +151,7 @@ class LLMFeedbackApp:
                                 maximum=5,
                                 step=1,
                                 label="How helpful was the response to your question?",
-                                value=None,
+                                value=1,
                                 info="(1=Not Helpful, 5=Very Helpful)"
                             )
                         
@@ -140,14 +160,14 @@ class LLMFeedbackApp:
                                 maximum=5,
                                 step=1,
                                 label="How satisfied are you with the response speed?",
-                                value=None,
+                                value=1,
                                 info="(1=Very Slow, 5=Very Fast)"
                             )
                             
                         trust_radio = gr.Radio(
                                 label="How much do you trust the AI's response?",
                                 choices=[1, 2, 3, 4, 5],
-                                value=None,
+                                value=1,
                             info="(1=Not Trustworthy, 5=Very Trustworthy)"
                             )
 
@@ -170,11 +190,11 @@ class LLMFeedbackApp:
             
             # Store response time for feedback submission
             response_time_state = gr.State(value=0)
-            
-            def handle_question(question):
-                answer, response_time = self.get_llm_response(question)
+
+            def handle_question(question, conversation_history):
+                answer, response_time, updated_history = self.get_llm_response(question, conversation_history)
                 time_display = f"{response_time:.2f} seconds"
-                return answer, time_display, response_time, gr.Accordion(open=True), gr.update(value="Feedback status will appear here")
+                return answer, time_display, response_time, updated_history, gr.Accordion(open=True), gr.update(value="Feedback status will appear here")
             
             def handle_feedback(session_id, question, answer, response_time, speed_rating, helpfulness_rating, trust_rating, feeling_today):
                 if not question.strip() or not answer.strip():
@@ -191,8 +211,8 @@ class LLMFeedbackApp:
             
             question_input.submit(
                 fn=handle_question,
-                inputs=[question_input],
-                outputs=[answer_output, response_time_display, response_time_state, feedback_section, feedback_status]
+                inputs=[question_input, conversation_history_state],
+                outputs=[answer_output, response_time_display, response_time_state, conversation_history_state, feedback_section, feedback_status]
             )
             
             feedback_button.click(

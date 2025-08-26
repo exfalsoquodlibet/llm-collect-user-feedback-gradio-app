@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Latency behaviour
-SECONDS_SLEEP = 5
+SECONDS_SLEEP = 0
 
 # API Configuration
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
@@ -21,6 +21,7 @@ PASSWORD = os.getenv("PASSWORD")
 MODEL_NAME = "gpt-4o-mini"
 MAX_TOKENS = 500
 TEMPERATURE = 0.7
+MAX_HISTORY_LENGTH = 5  # max number of previous interactions to keep in context
 
 # App Configuration
 APP_TITLE = "LLM Q&A with Feedback System"
