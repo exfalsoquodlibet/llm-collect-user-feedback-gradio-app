@@ -1,6 +1,5 @@
 """Main Gradio application for LLM feedback system."""
 
-from email.mime import message
 import gradio as gr
 import openai
 import time
